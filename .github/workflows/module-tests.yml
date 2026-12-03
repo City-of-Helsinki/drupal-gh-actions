@@ -160,7 +160,11 @@ jobs:
 
       - name: Start compose project
         working-directory: drupal
-        run: COMPOSE_FILE=${{ inputs.compose_files }} docker compose up -d --wait
+        run: |
+          # The tests keep their SQLite databases in /dev/shm, which is only
+          # 64 MB by default.
+          printf 'services:\n  app:\n    shm_size: 1gb\n' > compose.shm.yaml
+          COMPOSE_FILE=${{ inputs.compose_files }}:compose.shm.yaml docker compose up -d --wait
 
       - name: Fix execute flag
         working-directory: drupal
@@ -244,7 +248,10 @@ jobs:
           else
             COMPOSE_PROFILES=$COMPOSE_PROFILES,testing
           fi
-          echo "COMPOSE_FILE=${{ inputs.compose_files }}" >> $GITHUB_ENV
+          # /dev/shm is only 64 MB by default, too small for SQLite databases of
+          # functional tests, which install whole sites.
+          printf 'services:\n  app:\n    shm_size: 1gb\n' > compose.shm.yaml
+          echo "COMPOSE_FILE=${{ inputs.compose_files }}:compose.shm.yaml" >> $GITHUB_ENV
           echo "COMPOSE_PROFILES=$COMPOSE_PROFILES" >> $GITHUB_ENV
 
       - name: Write app secrets
