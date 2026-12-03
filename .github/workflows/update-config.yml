@@ -189,6 +189,7 @@ jobs:
             node:24-alpine \
             npm run build
 
+      # Set push credentials after the build.
       - name: Configure push credentials
         env:
           TOKEN: ${{ secrets.automatic_update_token }}
