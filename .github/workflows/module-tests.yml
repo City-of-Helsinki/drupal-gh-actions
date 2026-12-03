@@ -81,7 +81,8 @@ jobs:
           composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
           composer global require mglaman/composer-drupal-lenient
           composer config repositories.5 path module
-          composer require drupal/$MODULE_NAME ${{ inputs.composer_dev_dependencies }} -W
+          # ParaTest runs the unit and kernel tests in parallel.
+          composer require drupal/$MODULE_NAME brianium/paratest ${{ inputs.composer_dev_dependencies }} -W
           # We use COMPOSER_MIRROR_PATH_REPOS=1 to mirror local repository
           # instead of symlinking it to prevent code coverage issues with
           # phpunit. Copy .git folder manually so codecov can generate line by
@@ -170,7 +171,12 @@ jobs:
         working-directory: drupal
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
-          docker compose exec app php vendor/bin/phpunit \
+          # Run the tests in parallel, one process per CPU of the GitHub hosted
+          # runner, against an in-memory SQLite database: both are much faster
+          # than running the tests serially against MySQL. Every test gets its
+          # own database file, so the processes never share data.
+          docker compose exec -e SIMPLETEST_DB=sqlite://localhost//dev/shm/simpletest.sqlite app php vendor/bin/paratest \
+            --processes=4 \
             --bootstrap /app/public/core/tests/bootstrap.php \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
             --coverage-clover=/app/coverage-base.xml \
