@@ -175,6 +175,12 @@ jobs:
           # runner, against an in-memory SQLite database: both are much faster
           # than running the tests serially against MySQL. Every test gets its
           # own database file, so the processes never share data.
+          #
+          # Every connection switches the main database file to WAL mode. When
+          # the processes start at the same time and create the file, that
+          # fails with "database is locked", and Drupal silently boots the test
+          # with no modules. Creating the file in WAL mode first avoids this.
+          docker compose exec app php -r '(new PDO("sqlite:/dev/shm/simpletest.sqlite"))->exec("PRAGMA journal_mode=WAL");'
           docker compose exec -e SIMPLETEST_DB=sqlite://localhost//dev/shm/simpletest.sqlite app php vendor/bin/paratest \
             --processes=4 \
             --bootstrap /app/public/core/tests/bootstrap.php \
