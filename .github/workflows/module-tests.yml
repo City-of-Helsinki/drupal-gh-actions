@@ -279,8 +279,10 @@ jobs:
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
           # Every functional test installs its own site, so they can run in
-          # parallel.
-          docker compose exec app php vendor/bin/paratest \
+          # parallel, against SQLite like the unit and kernel tests. Create the
+          # database in WAL mode first for the same reason.
+          docker compose exec app php -r '(new PDO("sqlite:/dev/shm/simpletest.sqlite"))->exec("PRAGMA journal_mode=WAL");'
+          docker compose exec -e SIMPLETEST_DB=sqlite://localhost//dev/shm/simpletest.sqlite app php vendor/bin/paratest \
             --processes=4 \
             --bootstrap /app/public/core/tests/bootstrap.php \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \

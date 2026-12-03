@@ -88,7 +88,7 @@ Available configuration:
 - `composer_dev_dependencies`: Optional. Use this to install module's dev dependencies. For example: `drupal/redirect drupal/openid_connect`.
 - `phpcs_args`: Optional. Arguments passed to `phpcs` command.
 
-Unit and kernel tests run in parallel with [ParaTest](https://github.com/paratestphp/paratest) using 4 processes, one per CPU of GitHub's hosted runners, against an SQLite database in memory (`/dev/shm`). This makes them several times faster than running them serially against MySQL. Kernel tests must therefore not depend on MySQL-specific SQL, such as `REGEXP_REPLACE()`: use the database API, which works with every database driver. Functional and functional JavaScript tests also run in parallel with 4 processes, against MySQL. Existing site tests run serially after them, because they share the installed site.
+Unit and kernel tests run in parallel with [ParaTest](https://github.com/paratestphp/paratest) using 4 processes, one per CPU of GitHub's hosted runners, against an SQLite database in memory (`/dev/shm`). This makes them several times faster than running them serially against MySQL. Functional and functional JavaScript tests also run in parallel with 4 processes against SQLite. Tests must therefore not depend on MySQL-specific SQL, such as `REGEXP_REPLACE()`: use the database API, which works with every database driver. Existing site tests run serially after them against the installed site's MySQL database, because they share that site.
 
 Required secrets:
 
