@@ -88,6 +88,10 @@ Available configuration:
 - `composer_dev_dependencies`: Optional. Use this to install module's dev dependencies. For example: `drupal/redirect drupal/openid_connect`.
 - `phpcs_args`: Optional. Arguments passed to `phpcs` command.
 
+Unit, kernel and functional tests run in parallel with [ParaTest](https://github.com/paratestphp/paratest) against SQLite. Existing site tests run serially against MySQL.
+
+The module's `phpunit.xml` must use the platform's bootstrap: `bootstrap="/app/tests/bootstrap.php"`.
+
 Required secrets:
 
 - `sonarcloud_token`: Project's SonarCloud token.

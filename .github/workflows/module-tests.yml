@@ -73,13 +73,6 @@ jobs:
       - name: Install required composer dependencies
         working-directory: drupal
         run: |
-          # We use mglaman/composer-drupal-lenient to patch modules that are not
-          # compatible with the latest core version.
-          # The package must be installed globally because city-of-helsinki/drupal-helfi-platform
-          # has no composer.lock committed the repository.
-          # @see https://github.com/mglaman/composer-drupal-lenient?tab=readme-ov-file#support-when-composerlock-removed
-          composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
-          composer global require mglaman/composer-drupal-lenient
           composer config repositories.5 path module
           composer require drupal/$MODULE_NAME ${{ inputs.composer_dev_dependencies }} -W
           # We use COMPOSER_MIRROR_PATH_REPOS=1 to mirror local repository
@@ -170,8 +163,9 @@ jobs:
         working-directory: drupal
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
-          docker compose exec app php vendor/bin/phpunit \
-            --bootstrap /app/public/core/tests/bootstrap.php \
+          # Run the tests in parallel against an in-memory SQLite. It's 4x faster
+          # than running them on MySQL.
+          docker compose exec app php vendor/bin/paratest \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
             --coverage-clover=/app/coverage-base.xml \
             --testsuite unit,kernel
@@ -254,14 +248,28 @@ jobs:
           docker compose exec app bash -c "vendor/bin/drush --yes -v site-install minimal"
           docker compose exec app bash -c "vendor/bin/drush en $MODULE_NAME -y"
 
-      - name: Run PHPUnit tests
+      - name: Run functional tests
+        id: functional
         working-directory: drupal
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
-          docker compose exec app php vendor/bin/phpunit \
-            --bootstrap /app/public/core/tests/bootstrap.php \
+          # Run the tests in parallel against an in-memory SQLite. It's 4x faster
+          # than running them on MySQL.
+          docker compose exec app php vendor/bin/paratest \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
-            --testsuite functional,functional-javascript,existing-site,existing-site-javascript
+            --testsuite functional,functional-javascript
+
+      - name: Run existing site tests
+        working-directory: drupal
+        # Run these even if the functional tests failed, to report every
+        # failure, but not if an earlier setup step failed.
+        if: ${{ !cancelled() && (steps.functional.outcome == 'success' || steps.functional.outcome == 'failure') }}
+        run: |
+          # Existing site tests share the site installed above, and some depend
+          # on what earlier tests did to it, so they must run serially.
+          docker compose exec app php vendor/bin/phpunit \
+            -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
+            --testsuite existing-site,existing-site-javascript
 
       - name: Export logs
         working-directory: drupal
