@@ -109,7 +109,8 @@ jobs:
           docker compose exec app bash -c "mysql --skip-ssl --user=drupal --password=drupal --database=drupal --host=db --port=3306 -A < dump.sql"
           docker compose exec app bash -c "drush deploy"
 
-      - name: Run PHPUnit tests
+      - name: Run unit and kernel tests
+        id: unit
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
           docker compose exec app bash -c "mkdir -p tests/dtt/src/ExistingSite tests/dtt/src/ExistingSiteJavascript"
@@ -125,7 +126,29 @@ jobs:
           else
             echo "No unit tests found. No coverage will be generated." >> $GITHUB_STEP_SUMMARY
           fi
-          docker compose exec app bash -c "vendor/bin/phpunit -c /app/phpunit.xml.dist $PHPUNIT_EXTRA_ARGS"
+          # Run the tests in parallel against SQLite.
+          docker compose exec app php vendor/bin/paratest \
+            -c /app/phpunit.xml.dist \
+            $PHPUNIT_EXTRA_ARGS \
+            --testsuite unit,kernel
+
+      - name: Run functional tests
+        # Run these even if the previous tests failed, to report every failure,
+        # but not if an earlier setup step failed.
+        if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
+        run: |
+          docker compose exec app php vendor/bin/paratest \
+            -c /app/phpunit.xml.dist \
+            --testsuite functional,functional-javascript
+
+      - name: Run existing site tests
+        if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
+        run: |
+          # Existing site tests share the site installed above, and some depend
+          # on what earlier tests did to it, so they must run serially.
+          docker compose exec app php vendor/bin/phpunit \
+            -c /app/phpunit.xml.dist \
+            --testsuite existing-site,existing-site-javascript
 
       - name: Export coverage.xml
         run: |
