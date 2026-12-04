@@ -31,14 +31,36 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          repository: druidfi/stonehenge
+          fetch-depth: 0
 
-      - name: Install and start Stonehenge
-        run: make up
+      - name: Setup Docker compose environment variables
+        run: |
+          # Read existing compose profiles from .env file
+          source .env
+
+          # Chromium is only needed by JavaScript tests, and its image is the
+          # largest one to pull.
+          if find public/modules/custom public/themes/custom public/profiles/custom tests -path '*Javascript/*Test.php' 2>/dev/null | grep -q .; then
+            COMPOSE_PROFILES=${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}testing
+          fi
+          echo "COMPOSE_FILE=${{ inputs.compose_files }}" >> $GITHUB_ENV
+          echo "COMPOSE_PROFILES=$COMPOSE_PROFILES" >> $GITHUB_ENV
+
+      - name: Pull images in the background
+        # Pulling takes most of the time it takes to start the project, so
+        # start it while Stonehenge starts.
+        run: nohup docker compose pull --quiet > /tmp/compose-pull.log 2>&1 &
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          fetch-depth: 0
+          repository: druidfi/stonehenge
+          path: stonehenge
+
+      - name: Install and start Stonehenge
+        working-directory: stonehenge
+        # Stonehenge's own compose project must not use the project's compose
+        # files and profiles.
+        run: env -u COMPOSE_FILE -u COMPOSE_PROFILES make up
 
       - name: Make sure configuration was exported in correct language (en or und)
         if: ${{ inputs.check_config_language }}
@@ -56,22 +78,12 @@ jobs:
             exit 1
           fi
 
-      - name: Setup Docker compose environment variables
-        run: |
-          # Read existing compose profiles from .env file
-          source .env
-
-          # Make sure testing is always included in compose profiles.
-          if [ ! -n "$COMPOSE_PROFILES" ]; then
-            COMPOSE_PROFILES=testing
-          else
-            COMPOSE_PROFILES=$COMPOSE_PROFILES,testing
-          fi
-          echo "COMPOSE_FILE=${{ inputs.compose_files }}" >> $GITHUB_ENV
-          echo "COMPOSE_PROFILES=$COMPOSE_PROFILES" >> $GITHUB_ENV
-
       - name: Start compose project
-        run: docker compose up -d --wait
+        run: |
+          # Wait for the pull started above.
+          while pgrep -f 'compose pull' > /dev/null; do sleep 1; done
+          cat /tmp/compose-pull.log
+          docker compose up -d --wait
 
       - name: Check that subtheme is not built with dev mode
         run: |
@@ -109,7 +121,8 @@ jobs:
           docker compose exec app bash -c "mysql --skip-ssl --user=drupal --password=drupal --database=drupal --host=db --port=3306 -A < dump.sql"
           docker compose exec app bash -c "drush deploy"
 
-      - name: Run PHPUnit tests
+      - name: Run unit and kernel tests
+        id: unit
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
           docker compose exec app bash -c "mkdir -p tests/dtt/src/ExistingSite tests/dtt/src/ExistingSiteJavascript"
@@ -125,7 +138,29 @@ jobs:
           else
             echo "No unit tests found. No coverage will be generated." >> $GITHUB_STEP_SUMMARY
           fi
-          docker compose exec app bash -c "vendor/bin/phpunit -c /app/phpunit.xml.dist $PHPUNIT_EXTRA_ARGS"
+          # Run the tests in parallel against SQLite.
+          docker compose exec app php vendor/bin/paratest \
+            -c /app/phpunit.xml.dist \
+            $PHPUNIT_EXTRA_ARGS \
+            --testsuite unit,kernel
+
+      - name: Run functional tests
+        # Run these even if the previous tests failed, to report every failure,
+        # but not if an earlier setup step failed.
+        if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
+        run: |
+          docker compose exec app php vendor/bin/paratest \
+            -c /app/phpunit.xml.dist \
+            --testsuite functional,functional-javascript
+
+      - name: Run existing site tests
+        if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
+        run: |
+          # Existing site tests share the site installed above, and some depend
+          # on what earlier tests did to it, so they must run serially.
+          docker compose exec app php vendor/bin/phpunit \
+            -c /app/phpunit.xml.dist \
+            --testsuite existing-site,existing-site-javascript
 
       - name: Export coverage.xml
         run: |

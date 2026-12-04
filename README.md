@@ -64,6 +64,8 @@ Available configuration:
   - Useful for e.g. sites with webforms only on Finnish pages
   - Use `*` as wildcard to exclude multiple config files with a pattern
 
+Unit, kernel and functional tests run in parallel with [ParaTest](https://github.com/paratestphp/paratest) against SQLite. Existing site tests run serially against MySQL.
+
 ```yaml
 # .github/workflows/test.yml
 on:
