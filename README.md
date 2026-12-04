@@ -66,8 +66,6 @@ Available configuration:
 
 Unit, kernel and functional tests run in parallel with [ParaTest](https://github.com/paratestphp/paratest) against SQLite. Existing site tests run serially against MySQL.
 
-The project must be up to date with the platform (`drush helfi:tools:update-platform`), which installs ParaTest and the PHPUnit bootstrap the tests need.
-
 ```yaml
 # .github/workflows/test.yml
 on:
