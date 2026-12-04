@@ -73,13 +73,6 @@ jobs:
       - name: Install required composer dependencies
         working-directory: drupal
         run: |
-          # We use mglaman/composer-drupal-lenient to patch modules that are not
-          # compatible with the latest core version.
-          # The package must be installed globally because city-of-helsinki/drupal-helfi-platform
-          # has no composer.lock committed the repository.
-          # @see https://github.com/mglaman/composer-drupal-lenient?tab=readme-ov-file#support-when-composerlock-removed
-          composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
-          composer global require mglaman/composer-drupal-lenient
           composer config repositories.5 path module
           composer require drupal/$MODULE_NAME ${{ inputs.composer_dev_dependencies }} -W
           # We use COMPOSER_MIRROR_PATH_REPOS=1 to mirror local repository
@@ -170,15 +163,11 @@ jobs:
         working-directory: drupal
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
-          # Run the tests in parallel, one process per CPU of the GitHub hosted
-          # runner, against an in-memory SQLite database: both are much faster
-          # than running the tests serially against MySQL. Every test gets its
-          # own database file, so the processes never share data.
+          # Run the tests in parallel against an in-memory SQLite. It's 4x faster
+          # than running them on MySQL.
           #
-          # Every connection switches the main database file to WAL mode. When
-          # the processes start at the same time and create the file, that
-          # fails with "database is locked", and Drupal silently boots the test
-          # with no modules. Creating the file in WAL mode first avoids this.
+          # Create the sqlite database in WAL mode before running tests, otherwise the
+          # test will randomly fail with "database is locked" error.
           docker compose exec app php -r '(new PDO("sqlite:/dev/shm/simpletest.sqlite"))->exec("PRAGMA journal_mode=WAL");'
           docker compose exec -e SIMPLETEST_DB=sqlite://localhost//dev/shm/simpletest.sqlite app php vendor/bin/paratest \
             --processes=4 \
@@ -270,9 +259,11 @@ jobs:
         working-directory: drupal
         run: |
           docker compose exec app bash -c "mkdir -p /app/results"
-          # Every functional test installs its own site, so they can run in
-          # parallel, against SQLite like the unit and kernel tests. Create the
-          # database in WAL mode first for the same reason.
+          # Run the tests in parallel against an in-memory SQLite. It's 4x faster
+          # than running them on MySQL.
+          #
+          # Create the sqlite database in WAL mode before running tests, otherwise the
+          # test will randomly fail with "database is locked" error.
           docker compose exec app php -r '(new PDO("sqlite:/dev/shm/simpletest.sqlite"))->exec("PRAGMA journal_mode=WAL");'
           docker compose exec -e SIMPLETEST_DB=sqlite://localhost//dev/shm/simpletest.sqlite app php vendor/bin/paratest \
             --processes=4 \
