@@ -90,6 +90,8 @@ Available configuration:
 
 Unit and kernel tests run in parallel with [ParaTest](https://github.com/paratestphp/paratest) using 4 processes, one per CPU of GitHub's hosted runners, against an SQLite database in memory (`/dev/shm`). This makes them several times faster than running them serially against MySQL. Functional and functional JavaScript tests also run in parallel with 4 processes against SQLite. Tests must therefore not depend on MySQL-specific SQL, such as `REGEXP_REPLACE()`: use the database API, which works with every database driver. Existing site tests run serially after them against the installed site's MySQL database, because they share that site.
 
+The module's `phpunit.xml` must use the platform's bootstrap, `bootstrap="/app/tests/bootstrap.php"`, which creates the SQLite database before ParaTest starts its processes. With core's bootstrap, the processes race to create it, and tests randomly fail with "database is locked" or missing services.
+
 Required secrets:
 
 - `sonarcloud_token`: Project's SonarCloud token.
