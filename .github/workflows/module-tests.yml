@@ -166,7 +166,6 @@ jobs:
           # Run the tests in parallel against an in-memory SQLite. It's 4x faster
           # than running them on MySQL.
           docker compose exec app php vendor/bin/paratest \
-            --processes=4 \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
             --coverage-clover=/app/coverage-base.xml \
             --testsuite unit,kernel
@@ -257,7 +256,6 @@ jobs:
           # Run the tests in parallel against an in-memory SQLite. It's 4x faster
           # than running them on MySQL.
           docker compose exec app php vendor/bin/paratest \
-            --processes=4 \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
             --testsuite functional,functional-javascript
 
