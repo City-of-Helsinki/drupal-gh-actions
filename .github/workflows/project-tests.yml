@@ -58,7 +58,9 @@ jobs:
 
       - name: Install and start Stonehenge
         working-directory: stonehenge
-        run: make up
+        # Stonehenge's own compose project must not use the project's compose
+        # files and profiles.
+        run: env -u COMPOSE_FILE -u COMPOSE_PROFILES make up
 
       - name: Make sure configuration was exported in correct language (en or und)
         if: ${{ inputs.check_config_language }}
