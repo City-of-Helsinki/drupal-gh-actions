@@ -81,8 +81,7 @@ jobs:
           composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
           composer global require mglaman/composer-drupal-lenient
           composer config repositories.5 path module
-          # ParaTest runs the unit and kernel tests in parallel.
-          composer require drupal/$MODULE_NAME brianium/paratest ${{ inputs.composer_dev_dependencies }} -W
+          composer require drupal/$MODULE_NAME ${{ inputs.composer_dev_dependencies }} -W
           # We use COMPOSER_MIRROR_PATH_REPOS=1 to mirror local repository
           # instead of symlinking it to prevent code coverage issues with
           # phpunit. Copy .git folder manually so codecov can generate line by
@@ -160,11 +159,7 @@ jobs:
 
       - name: Start compose project
         working-directory: drupal
-        run: |
-          # The tests keep their SQLite databases in /dev/shm, which is only
-          # 64 MB by default.
-          printf 'services:\n  app:\n    shm_size: 1gb\n' > compose.shm.yaml
-          COMPOSE_FILE=${{ inputs.compose_files }}:compose.shm.yaml docker compose up -d --wait
+        run: COMPOSE_FILE=${{ inputs.compose_files }} docker compose up -d --wait
 
       - name: Fix execute flag
         working-directory: drupal
@@ -248,10 +243,7 @@ jobs:
           else
             COMPOSE_PROFILES=$COMPOSE_PROFILES,testing
           fi
-          # /dev/shm is only 64 MB by default, too small for SQLite databases of
-          # functional tests, which install whole sites.
-          printf 'services:\n  app:\n    shm_size: 1gb\n' > compose.shm.yaml
-          echo "COMPOSE_FILE=${{ inputs.compose_files }}:compose.shm.yaml" >> $GITHUB_ENV
+          echo "COMPOSE_FILE=${{ inputs.compose_files }}" >> $GITHUB_ENV
           echo "COMPOSE_PROFILES=$COMPOSE_PROFILES" >> $GITHUB_ENV
 
       - name: Write app secrets
