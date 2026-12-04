@@ -166,9 +166,9 @@ jobs:
           # Run the tests in parallel against an in-memory SQLite. It's 4x faster
           # than running them on MySQL.
           #
-          # The platform's compose.yaml points SIMPLETEST_DB at SQLite, and its
-          # tests/bootstrap.php, which the module's phpunit.xml must use,
-          # creates the database before ParaTest starts the processes.
+          # The drupal-web image points SIMPLETEST_DB at SQLite, and the
+          # platform's tests/bootstrap.php, which the module's phpunit.xml must
+          # use, creates the database before ParaTest starts the processes.
           docker compose exec app php vendor/bin/paratest \
             --processes=4 \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
@@ -261,9 +261,9 @@ jobs:
           # Run the tests in parallel against an in-memory SQLite. It's 4x faster
           # than running them on MySQL.
           #
-          # The platform's compose.yaml points SIMPLETEST_DB at SQLite, and its
-          # tests/bootstrap.php, which the module's phpunit.xml must use,
-          # creates the database before ParaTest starts the processes.
+          # The drupal-web image points SIMPLETEST_DB at SQLite, and the
+          # platform's tests/bootstrap.php, which the module's phpunit.xml must
+          # use, creates the database before ParaTest starts the processes.
           docker compose exec app php vendor/bin/paratest \
             --processes=4 \
             -c /app/public/modules/contrib/$MODULE_NAME/phpunit.xml \
