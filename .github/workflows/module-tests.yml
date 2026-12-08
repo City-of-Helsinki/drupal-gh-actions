@@ -36,7 +36,6 @@ on:
 env:
   COMPOSER_DISCARD_CHANGES: true
   COMPOSER_MIRROR_PATH_REPOS: 1
-  CODECOV_TOKEN: ${{ secrets.codecov_token }}
   SONARCLOUD_TOKEN: ${{ secrets.sonarcloud_token }}
   DRUPAL_IMAGE: ghcr.io/city-of-helsinki/drupal-web:${{ inputs.php_version }}
 jobs:
@@ -77,17 +76,27 @@ jobs:
           composer require drupal/$MODULE_NAME ${{ inputs.composer_dev_dependencies }} -W
           # We use COMPOSER_MIRROR_PATH_REPOS=1 to mirror local repository
           # instead of symlinking it to prevent code coverage issues with
-          # phpunit. Copy .git folder manually so codecov can generate line by
-          # line coverage.
-          cp -r module/.git public/modules/contrib/$MODULE_NAME/
+          # phpunit.
+
+      - name: Pack build
+        working-directory: drupal
+        run: |
+          # PHPStan ships its turbo extension for several platforms. Keep only
+          # the one this image uses: the others are about 50 MB of binaries
+          # that barely compress. PHPStan works without it, only slower.
+          if [ -d vendor/phpstan/phpstan/turbo-ext ]; then
+            find vendor/phpstan/phpstan/turbo-ext -mindepth 1 -maxdepth 1 ! -name linux-musl-x86_64 -exec rm -rf {} +
+          fi
+          # One file uploads and downloads much faster than tens of thousands,
+          # and tar keeps the execute flags.
+          tar -I 'zstd -T0' -cf ../build.tar.zst .
 
       - name: Store build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: build
-          path: drupal
-          # Keep .git folder.
-          include-hidden-files: true
+          # The file name is the artifact name.
+          path: build.tar.zst
+          archive: false
 
   coding-standards:
     runs-on: ubuntu-latest
@@ -101,13 +110,10 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: build
-          path: drupal
+          name: build.tar.zst
 
-      - name: Fix execute flag
-        working-directory: drupal
-        # Execute flag is lost due to actions/download-artifact.
-        run: chmod +x vendor/bin/* vendor/drush/drush/drush vendor/drush/drush/drush.php
+      - name: Unpack build
+        run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
       - name: Run PHPCS
         working-directory: drupal
@@ -139,8 +145,10 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: build
-          path: drupal
+          name: build.tar.zst
+
+      - name: Unpack build
+        run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
       - name: Install and start Stonehenge
         working-directory: drupal/stonehenge
@@ -153,11 +161,6 @@ jobs:
       - name: Start compose project
         working-directory: drupal
         run: COMPOSE_FILE=${{ inputs.compose_files }} docker compose up -d --wait
-
-      - name: Fix execute flag
-        working-directory: drupal
-        # Execute flag is lost due to actions/download-artifact.
-        run: docker compose exec app bash -c "chmod +x vendor/bin/* vendor/drush/drush/drush vendor/drush/drush/drush.php"
 
       - name: Run PHPUnit tests
         working-directory: drupal
@@ -207,8 +210,10 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: build
-          path: drupal
+          name: build.tar.zst
+
+      - name: Unpack build
+        run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
       - name: Install and start Stonehenge
         working-directory: drupal/stonehenge
@@ -236,11 +241,6 @@ jobs:
       - name: Start compose project
         working-directory: drupal
         run: docker compose up -d --wait
-
-      - name: Fix execute flag
-        working-directory: drupal
-        # Execute flag is lost due to actions/download-artifact.
-        run: docker compose exec app bash -c "chmod +x vendor/bin/* vendor/drush/drush/drush vendor/drush/drush/drush.php"
 
       - name: Install Drupal
         working-directory: drupal
