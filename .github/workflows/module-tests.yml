@@ -150,9 +150,14 @@ jobs:
       - name: Unpack build
         run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
-      - name: Install and start Stonehenge
-        working-directory: drupal/stonehenge
-        run: make up
+      - name: Create Stonehenge network and volume
+        # Unit and kernel tests make no requests through Stonehenge's proxy,
+        # so don't start it: it binds the host ports 80 and 443, which can
+        # already be in use on the runner. The compose project only needs the
+        # external network and volume.
+        run: |
+          docker network create stonehenge-network
+          docker volume create stonehenge-ssh
 
       - name: Write app secrets
         working-directory: drupal
