@@ -150,9 +150,48 @@ jobs:
       - name: Unpack build
         run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
+      - name: Show what uses the ports 80 and 443
+        run: |
+          echo '::group::Listening TCP sockets'
+          sudo ss -ltnp
+          echo '::endgroup::'
+          echo '::group::Processes on the ports 80 and 443'
+          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
+            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
+            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
+            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
+          done
+          echo '::endgroup::'
+          echo '::group::Docker containers'
+          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          echo '::endgroup::'
+          echo '::group::Running services'
+          systemctl list-units --type=service --state=running --no-pager
+          echo '::endgroup::'
+
       - name: Install and start Stonehenge
         working-directory: drupal/stonehenge
         run: make up
+
+      - name: Show what uses the ports 80 and 443 after the failure
+        if: failure()
+        run: |
+          echo '::group::Listening TCP sockets'
+          sudo ss -ltnp
+          echo '::endgroup::'
+          echo '::group::Processes on the ports 80 and 443'
+          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
+            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
+            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
+            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
+          done
+          echo '::endgroup::'
+          echo '::group::Docker containers'
+          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          echo '::endgroup::'
+          echo '::group::Running services'
+          systemctl list-units --type=service --state=running --no-pager
+          echo '::endgroup::'
 
       - name: Write app secrets
         working-directory: drupal
@@ -215,9 +254,48 @@ jobs:
       - name: Unpack build
         run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
+      - name: Show what uses the ports 80 and 443
+        run: |
+          echo '::group::Listening TCP sockets'
+          sudo ss -ltnp
+          echo '::endgroup::'
+          echo '::group::Processes on the ports 80 and 443'
+          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
+            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
+            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
+            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
+          done
+          echo '::endgroup::'
+          echo '::group::Docker containers'
+          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          echo '::endgroup::'
+          echo '::group::Running services'
+          systemctl list-units --type=service --state=running --no-pager
+          echo '::endgroup::'
+
       - name: Install and start Stonehenge
         working-directory: drupal/stonehenge
         run: make up
+
+      - name: Show what uses the ports 80 and 443 after the failure
+        if: failure()
+        run: |
+          echo '::group::Listening TCP sockets'
+          sudo ss -ltnp
+          echo '::endgroup::'
+          echo '::group::Processes on the ports 80 and 443'
+          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
+            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
+            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
+            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
+          done
+          echo '::endgroup::'
+          echo '::group::Docker containers'
+          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          echo '::endgroup::'
+          echo '::group::Running services'
+          systemctl list-units --type=service --state=running --no-pager
+          echo '::endgroup::'
 
       - name: Setup Docker compose environment variables
         working-directory: drupal
