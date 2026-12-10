@@ -150,48 +150,10 @@ jobs:
       - name: Unpack build
         run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
-      - name: Show what uses the ports 80 and 443
-        run: |
-          echo '::group::Listening TCP sockets'
-          sudo ss -ltnp
-          echo '::endgroup::'
-          echo '::group::Processes on the ports 80 and 443'
-          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
-            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
-            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
-            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
-          done
-          echo '::endgroup::'
-          echo '::group::Docker containers'
-          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-          echo '::endgroup::'
-          echo '::group::Running services'
-          systemctl list-units --type=service --state=running --no-pager
-          echo '::endgroup::'
-
-      - name: Install and start Stonehenge
-        working-directory: drupal/stonehenge
-        run: make up
-
-      - name: Show what uses the ports 80 and 443 after the failure
-        if: failure()
-        run: |
-          echo '::group::Listening TCP sockets'
-          sudo ss -ltnp
-          echo '::endgroup::'
-          echo '::group::Processes on the ports 80 and 443'
-          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
-            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
-            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
-            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
-          done
-          echo '::endgroup::'
-          echo '::group::Docker containers'
-          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-          echo '::endgroup::'
-          echo '::group::Running services'
-          systemctl list-units --type=service --state=running --no-pager
-          echo '::endgroup::'
+      - name: Create Stonehenge network
+        # Unit and kernel tests make no requests through Stonehenge's proxy,
+        # so don't start it. The compose project only needs its network.
+        run: docker network create stonehenge-network
 
       - name: Write app secrets
         working-directory: drupal
@@ -254,48 +216,17 @@ jobs:
       - name: Unpack build
         run: mkdir drupal && tar -I zstd -xf build.tar.zst -C drupal && rm build.tar.zst
 
-      - name: Show what uses the ports 80 and 443
-        run: |
-          echo '::group::Listening TCP sockets'
-          sudo ss -ltnp
-          echo '::endgroup::'
-          echo '::group::Processes on the ports 80 and 443'
-          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
-            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
-            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
-            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
-          done
-          echo '::endgroup::'
-          echo '::group::Docker containers'
-          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-          echo '::endgroup::'
-          echo '::group::Running services'
-          systemctl list-units --type=service --state=running --no-pager
-          echo '::endgroup::'
-
       - name: Install and start Stonehenge
         working-directory: drupal/stonehenge
-        run: make up
-
-      - name: Show what uses the ports 80 and 443 after the failure
-        if: failure()
         run: |
-          echo '::group::Listening TCP sockets'
-          sudo ss -ltnp
-          echo '::endgroup::'
-          echo '::group::Processes on the ports 80 and 443'
-          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oP 'pid=\K[0-9]+' | sort -u); do
-            sudo ps -o pid,ppid,user,lstart,args -p "$pid"
-            echo "cgroup: $(sudo cat /proc/$pid/cgroup)"
-            echo "parent: $(sudo ps -o args= -p "$(sudo ps -o ppid= -p "$pid" | tr -d ' ')")"
-          done
-          echo '::endgroup::'
-          echo '::group::Docker containers'
-          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-          echo '::endgroup::'
-          echo '::group::Running services'
-          systemctl list-units --type=service --state=running --no-pager
-          echo '::endgroup::'
+          # Some runners have GitHub's egress proxy listening on 127.0.0.2:443,
+          # so binding the ports on every address fails with "address already
+          # in use". Bind them on the Docker bridge only: the app container
+          # reaches the site through host-gateway, which is that address.
+          BRIDGE_IP=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          echo "Binding Stonehenge to $BRIDGE_IP"
+          sudo ss -ltnp 'sport = :443'
+          HTTPS_PORT=$BRIDGE_IP:443 HTTP_PORT=$BRIDGE_IP:80 SMTP_PORT=$BRIDGE_IP:1025 make up
 
       - name: Setup Docker compose environment variables
         working-directory: drupal
@@ -325,6 +256,12 @@ jobs:
         run: |
           docker compose exec app bash -c "vendor/bin/drush --yes -v site-install minimal"
           docker compose exec app bash -c "vendor/bin/drush en $MODULE_NAME -y"
+
+      - name: Check the site through Stonehenge
+        working-directory: drupal
+        run: |
+          source .env
+          docker compose exec app curl -skf -o /dev/null -w "https://$DRUPAL_HOSTNAME: %{http_code}\n" "https://$DRUPAL_HOSTNAME"
 
       - name: Run functional tests
         id: functional
