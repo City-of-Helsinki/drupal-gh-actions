@@ -223,6 +223,8 @@ jobs:
           # so binding the ports on every address fails with "address already
           # in use". Bind them on the Docker bridge only: the app container
           # reaches the site through host-gateway, which is that address.
+          # @todo Bind on every address again once
+          #   https://github.com/actions/runner-images/issues/15496 is resolved.
           BRIDGE_IP=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
           echo "Binding Stonehenge to $BRIDGE_IP"
           sudo ss -ltnp 'sport = :443'
