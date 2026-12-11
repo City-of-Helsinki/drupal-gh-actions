@@ -53,6 +53,12 @@ jobs:
           $(drush sql:connect --extra=--skip-ssl) < dump.sql
           drush cim -y && drush updb -y && drush cr
 
+          # List packages locked to a dev version.
+          dev_packages() {
+            jq -r '[.packages[], ."packages-dev"[]] | .[] | select(.version | test("^dev-|-dev$")) | .name' composer.lock | sort
+          }
+          dev_packages > /tmp/dev-before.txt
+
           # The Composer cooldown policy holds back security releases too. When
           # the fix of a security advisory is still in the cooldown period and
           # older versions are blocked as insecure, Composer falls back to a
@@ -67,6 +73,17 @@ jobs:
             # Word splitting is intended: one argument per package.
             composer update $VULNERABLE -W --no-cooldown --no-interaction || \
               echo "::warning::Failed to update packages with security advisories: $VULNERABLE"
+          fi
+
+          # Fail when a stable package was replaced by a dev version.
+          dev_packages > /tmp/dev-after.txt
+          NEW_DEV=$(comm -13 /tmp/dev-before.txt /tmp/dev-after.txt)
+          if [ -n "$NEW_DEV" ]; then
+            for PACKAGE in $NEW_DEV; do
+              echo "::error::$PACKAGE was installed as a dev version. The required stable release is likely still in the Composer cooldown period."
+              composer why "$PACKAGE" || true
+            done
+            exit 1
           fi
 
           # Make sure new patches are installed.
