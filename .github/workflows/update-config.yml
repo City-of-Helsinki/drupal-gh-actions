@@ -10,6 +10,7 @@ concurrency:
   group: update-config-${{ github.repository }}
   cancel-in-progress: false
 env:
+  COMPOSER_DISCARD_CHANGES: true
   GH_TOKEN: ${{ github.token }}
   SUBTHEME_DIR: public/themes/custom/hdbt_subtheme
   HDBT_DIR: public/themes/contrib/hdbt
