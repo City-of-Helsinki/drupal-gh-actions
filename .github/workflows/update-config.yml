@@ -65,8 +65,10 @@ jobs:
           VULNERABLE=$(composer audit --locked --format=json --no-interaction | jq -r '.advisories | keys[]') || true
           if [ -n "$VULNERABLE" ]; then
             echo "Updating packages with security advisories: $VULNERABLE"
+            # Allow insecure versions here as well, so that a package without
+            # an installable fix doesn't prevent updating the others.
             # Word splitting is intended: one argument per package.
-            composer update $VULNERABLE -W --no-cooldown --no-interaction || \
+            COMPOSER_POLICY_ADVISORIES_BLOCK=0 composer update $VULNERABLE -W --no-cooldown --no-interaction || \
               echo "::warning::Failed to update packages with security advisories: $VULNERABLE"
           fi
 
